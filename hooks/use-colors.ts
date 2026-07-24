@@ -1,12 +1,20 @@
-import { Colors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
-import { useColorScheme } from "./use-color-scheme";
+// hooks/use-colors.ts
+import { useThemeContext } from '@/lib/theme-provider';
 
-/**
- * Returns the current theme's color palette.
- * Usage: const colors = useColors(); then colors.text, colors.background, etc.
- */
-export function useColors(colorSchemeOverride?: ColorScheme): ThemeColorPalette {
-  const colorSchema = useColorScheme();
-  const scheme = (colorSchemeOverride ?? colorSchema ?? "light") as ColorScheme;
-  return Colors[scheme];
-}
+export const useColors = () => {
+  const { colorScheme } = useThemeContext();
+  
+  const colors = {
+    primary: '#2563eb',
+    background: colorScheme === 'dark' ? '#0f172a' : '#ffffff',
+    card: colorScheme === 'dark' ? '#1e293b' : '#f1f5f9',
+    text: colorScheme === 'dark' ? '#f8fafc' : '#0f172a',
+    secondary: colorScheme === 'dark' ? '#94a3b8' : '#64748b',
+    border: colorScheme === 'dark' ? '#334155' : '#e2e8f0',
+    success: '#22c55e',
+    danger: '#ef4444',
+    warning: '#f59e0b',
+  };
+  
+  return colors;
+};

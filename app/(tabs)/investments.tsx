@@ -1,207 +1,469 @@
-import { ScrollView, Text, View, Pressable, FlatList } from "react-native";
-import { useState } from "react";
-import { ScreenContainer } from "@/components/screen-container";
-import { MaterialIcons } from "@expo/vector-icons";
-import { useColors } from "@/hooks/use-colors";
-
-/**
- * Investments Screen - Detailed List View
- *
- * Displays all user investments with detailed metrics and performance data.
- */
-
-interface Investment {
-  id: string;
-  name: string;
-  symbol: string;
-  value: number;
-  investedAmount: number;
-  change: number;
-  changeAmount: number;
-  category: string;
-}
+// app/(tabs)/investments.tsx
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  FlatList,
+  StyleSheet,
+  RefreshControl,
+  ActivityIndicator,
+  TextInput,
+  Modal,
+  TouchableOpacity,
+  Alert,
+  useWindowDimensions,
+} from 'react-native';
+import { colors } from '../../constants/colors';
+import { spacing, fontSize, borderRadius, screenWidth, isSmall, responsiveFont } from '../../constants/dimensions';
+import { AssetCard } from '../../components/AssetCard';
+import { AssetGrowthChart } from '../../components/AssetGrowthChart';
+import { activosAPI, transaccionesAPI, portafoliosAPI } from '../../server/api';
+import { formatearMoneda } from '../../shared/utils';
 
 export default function InvestmentsScreen() {
-  const colors = useColors();
-  const [selectedFilter, setSelectedFilter] = useState("all");
+  const { width } = useWindowDimensions();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activos, setActivos] = useState([]);
+  const [filteredActivos, setFilteredActivos] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [portafolios, setPortafolios] = useState([]);
+  const [selectedPortafolio, setSelectedPortafolio] = useState('');
+  const [modalVisible, setModalVisible] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<any>(null);
+  const [cantidad, setCantidad] = useState('');
+  const [montoTotal, setMontoTotal] = useState(0);
+  const [comprando, setComprando] = useState(false);
 
-  // Mock data - replace with real data from state/API
-  const investments: Investment[] = [
-    {
-      id: "1",
-      name: "Apple Inc.",
-      symbol: "AAPL",
-      value: 5200,
-      investedAmount: 5000,
-      change: 4.0,
-      changeAmount: 200,
-      category: "Tech",
-    },
-    {
-      id: "2",
-      name: "Tesla Inc.",
-      symbol: "TSLA",
-      value: 8900,
-      investedAmount: 9000,
-      change: -1.1,
-      changeAmount: -100,
-      category: "Auto",
-    },
-    {
-      id: "3",
-      name: "Microsoft Corp.",
-      symbol: "MSFT",
-      value: 6500,
-      investedAmount: 6250,
-      change: 4.0,
-      changeAmount: 250,
-      category: "Tech",
-    },
-    {
-      id: "4",
-      name: "Amazon.com Inc.",
-      symbol: "AMZN",
-      value: 7200,
-      investedAmount: 7000,
-      change: 2.9,
-      changeAmount: 200,
-      category: "Tech",
-    },
-    {
-      id: "5",
-      name: "Berkshire Hathaway",
-      symbol: "BRK.B",
-      value: 4100,
-      investedAmount: 4000,
-      change: 2.5,
-      changeAmount: 100,
-      category: "Finance",
-    },
-    {
-      id: "6",
-      name: "Meta Platforms",
-      symbol: "META",
-      value: 3250,
-      investedAmount: 3500,
-      change: -7.1,
-      changeAmount: -250,
-      category: "Tech",
-    },
-  ];
+  const cargarDatos = async () => {
+    try {
+      const [activosData, portafoliosData] = await Promise.all([
+        activosAPI.listar(),
+        portafoliosAPI.listar(1),
+      ]);
+      setActivos(activosData);
+      setFilteredActivos(activosData);
+      setPortafolios(portafoliosData);
+      if (portafoliosData.length > 0) {
+        setSelectedPortafolio(portafoliosData[0].id);
+      }
+    } catch (error) {
+      console.error('Error:', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
 
-  const filters = ["all", "Tech", "Auto", "Finance"];
-  const filteredInvestments =
-    selectedFilter === "all"
-      ? investments
-      : investments.filter((inv) => inv.category === selectedFilter);
+  const handleSearch = (text: string) => {
+    setSearchQuery(text);
+    const filtered = activos.filter((a: any) =>
+      a.nombre.toLowerCase().includes(text.toLowerCase()) ||
+      a.codigo.toLowerCase().includes(text.toLowerCase())
+    );
+    setFilteredActivos(filtered);
+  };
 
-  const renderInvestmentItem = ({ item }: { item: Investment }) => (
-    <Pressable
-      style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
-    >
-      <View className="bg-surface rounded-2xl p-4 mb-3 border border-border">
-        {/* Header Row */}
-        <View className="flex-row justify-between items-start mb-3">
-          <View className="flex-1">
-            <Text className="text-base font-bold text-foreground">
-              {item.name}
-            </Text>
-            <Text className="text-xs text-muted mt-1">{item.symbol}</Text>
-          </View>
-          <View className="items-end">
-            <Text className="text-base font-bold text-foreground">
-              ${item.value.toLocaleString("es-ES")}
-            </Text>
-            <Text className="text-xs text-muted mt-1">
-              Invertido: ${item.investedAmount.toLocaleString("es-ES")}
-            </Text>
-          </View>
-        </View>
+  const onRefresh = () => {
+    setRefreshing(true);
+    cargarDatos();
+  };
 
-        {/* Performance Row */}
-        <View className="flex-row justify-between items-center pt-3 border-t border-border">
-          <View className="flex-row items-center gap-2 flex-1">
-            <MaterialIcons
-              name={item.change >= 0 ? "trending-up" : "trending-down"}
-              size={16}
-              color={item.change >= 0 ? colors.success : colors.error}
-            />
-            <Text
-              className={`font-semibold text-sm ${
-                item.change >= 0 ? "text-success" : "text-error"
-              }`}
-            >
-              {item.change >= 0 ? "+" : ""}
-              {item.change}%
-            </Text>
-            <Text className="text-xs text-muted">
-              ({item.change >= 0 ? "+" : ""}${item.changeAmount.toFixed(2)})
-            </Text>
-          </View>
-          <Pressable>
-            <MaterialIcons name="more-vert" size={20} color={colors.muted} />
-          </Pressable>
-        </View>
+  const openBuyModal = (asset: any) => {
+    if (portafolios.length === 0) {
+      Alert.alert('⚠️ Sin portafolios', 'Crea un portafolio primero desde la web');
+      return;
+    }
+    setSelectedAsset(asset);
+    setCantidad('');
+    setMontoTotal(0);
+    setModalVisible(true);
+  };
+
+  const handleCantidadChange = (text: string) => {
+    const value = parseFloat(text) || 0;
+    setCantidad(text);
+    if (selectedAsset) {
+      setMontoTotal(value * selectedAsset.precio_actual);
+    }
+  };
+
+  const confirmCompra = async () => {
+    const cantidadNum = parseFloat(cantidad);
+    if (!cantidadNum || cantidadNum <= 0) {
+      Alert.alert('Error', 'Ingresa una cantidad válida');
+      return;
+    }
+    if (!selectedPortafolio) {
+      Alert.alert('Error', 'Selecciona un portafolio');
+      return;
+    }
+
+    setComprando(true);
+    try {
+      const result = await transaccionesAPI.comprar(
+        parseInt(selectedPortafolio),
+        selectedAsset.id,
+        1,
+        cantidadNum
+      );
+      if (result.id) {
+        Alert.alert('✅ Éxito', `Compra de ${cantidadNum} ${selectedAsset.codigo} realizada`);
+        setModalVisible(false);
+        onRefresh();
+      } else {
+        Alert.alert('❌ Error', result.error || 'No se pudo realizar la compra');
+      }
+    } catch (error) {
+      Alert.alert('❌ Error', 'Error de conexión');
+    } finally {
+      setComprando(false);
+    }
+  };
+
+  const renderItem = ({ item }: { item: any }) => {
+    const historial = item.precios_historicos || [100, 105, 102, 108, 115, 110];
+    const labels = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun'];
+    const chartColor = item.variacion_diaria >= 0 ? colors.success : colors.danger;
+
+    return (
+      <View style={styles.assetContainer}>
+        <AssetCard
+          symbol={item.codigo}
+          name={item.nombre}
+          price={item.precio_actual}
+          change={item.variacion_diaria || 0}
+          onPress={() => openBuyModal(item)}
+        />
+        <AssetGrowthChart
+          symbol={item.codigo}
+          data={historial}
+          labels={labels}
+          color={chartColor}
+        />
       </View>
-    </Pressable>
-  );
+    );
+  };
+
+  useEffect(() => {
+    cargarDatos();
+  }, []);
+
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={colors.primary.main} />
+        <Text style={styles.loadingText}>Cargando activos...</Text>
+      </View>
+    );
+  }
 
   return (
-    <ScreenContainer className="p-6">
-      {/* Header */}
-      <View className="mb-6">
-        <Text className="text-3xl font-bold text-foreground mb-2">
-          Inversiones
-        </Text>
-        <Text className="text-sm text-muted">
-          {filteredInvestments.length} inversiones activas
-        </Text>
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>📈 Mercado</Text>
+        <Text style={styles.headerSubtitle}>Explora y compra activos</Text>
       </View>
 
-      {/* Filter Tabs */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="mb-6"
-        contentContainerStyle={{ gap: 8 }}
-      >
-        {filters.map((filter) => (
-          <Pressable
-            key={filter}
-            onPress={() => setSelectedFilter(filter)}
-            style={({ pressed }) => [
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <View
-              className={`px-4 py-2 rounded-full border ${
-                selectedFilter === filter
-                  ? "bg-primary border-primary"
-                  : "bg-surface border-border"
-              }`}
-            >
-              <Text
-                className={`text-sm font-semibold capitalize ${
-                  selectedFilter === filter
-                    ? "text-background"
-                    : "text-foreground"
-                }`}
-              >
-                {filter === "all" ? "Todas" : filter}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Buscar activo..."
+          placeholderTextColor={colors.text.muted}
+          value={searchQuery}
+          onChangeText={handleSearch}
+        />
+      </View>
 
-      {/* Investments List */}
       <FlatList
-        data={filteredInvestments}
-        renderItem={renderInvestmentItem}
-        keyExtractor={(item) => item.id}
-        scrollEnabled={false}
-        contentContainerStyle={{ paddingBottom: 80 }}
+        data={filteredActivos}
+        keyExtractor={(item: any) => item.id.toString()}
+        renderItem={renderItem}
+        contentContainerStyle={styles.listContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary.main]} />}
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>No se encontraron activos</Text>
+          </View>
+        }
       />
-    </ScreenContainer>
+
+      {/* Modal de compra */}
+      <Modal animationType="slide" transparent visible={modalVisible} onRequestClose={() => setModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { width: width - spacing.lg * 2 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>🛒 Comprar {selectedAsset?.codigo}</Text>
+              <TouchableOpacity onPress={() => setModalVisible(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {selectedAsset && (
+              <>
+                <View style={styles.assetInfo}>
+                  <Text style={styles.assetName}>{selectedAsset.nombre}</Text>
+                  <Text style={styles.assetPrice}>
+                    Precio: {formatearMoneda(selectedAsset.precio_actual)}
+                  </Text>
+                  <Text style={[styles.assetChange, { color: selectedAsset.variacion_diaria >= 0 ? colors.success : colors.danger }]}>
+                    Variación: {selectedAsset.variacion_diaria >= 0 ? '+' : ''}{selectedAsset.variacion_diaria}%
+                  </Text>
+                </View>
+
+                {portafolios.length > 0 && (
+                  <View style={styles.selectContainer}>
+                    <Text style={styles.selectLabel}>Portafolio</Text>
+                    <View style={styles.selectWrapper}>
+                      {portafolios.map((p: any) => (
+                        <TouchableOpacity
+                          key={p.id}
+                          style={[
+                            styles.selectOption,
+                            selectedPortafolio === p.id && styles.selectOptionActive,
+                          ]}
+                          onPress={() => setSelectedPortafolio(p.id)}
+                        >
+                          <Text style={[
+                            styles.selectOptionText,
+                            selectedPortafolio === p.id && styles.selectOptionTextActive,
+                          ]}>
+                            {p.nombre}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.inputContainer}>
+                  <Text style={styles.inputLabel}>Cantidad</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="0"
+                    placeholderTextColor={colors.text.muted}
+                    keyboardType="numeric"
+                    value={cantidad}
+                    onChangeText={handleCantidadChange}
+                  />
+                </View>
+
+                <View style={styles.totalContainer}>
+                  <Text style={styles.totalLabel}>Monto Total</Text>
+                  <Text style={styles.totalValue}>{formatearMoneda(montoTotal)}</Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.buyButton, comprando && styles.buyButtonDisabled]}
+                  onPress={confirmCompra}
+                  disabled={comprando}
+                >
+                  <Text style={styles.buyButtonText}>
+                    {comprando ? 'Procesando...' : 'Confirmar Compra'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background.primary,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.background.primary,
+    padding: spacing.lg,
+  },
+  loadingText: {
+    marginTop: spacing.sm,
+    color: colors.text.secondary,
+    fontSize: fontSize.md,
+  },
+  header: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.sm,
+  },
+  headerTitle: {
+    fontSize: responsiveFont(22, 26, 32),
+    fontWeight: '700',
+    color: colors.text.primary,
+  },
+  headerSubtitle: {
+    fontSize: fontSize.md,
+    color: colors.text.secondary,
+    marginTop: 4,
+  },
+  searchContainer: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  searchInput: {
+    backgroundColor: colors.background.secondary,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: isSmall ? spacing.sm : spacing.md,
+    color: colors.text.primary,
+    fontSize: fontSize.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  listContent: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xl,
+  },
+  assetContainer: {
+    marginBottom: spacing.md,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    padding: spacing.xl,
+  },
+  emptyText: {
+    color: colors.text.secondary,
+    fontSize: fontSize.md,
+    textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.md,
+  },
+  modalContent: {
+    backgroundColor: colors.background.secondary,
+    borderRadius: borderRadius.xl,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  modalTitle: {
+    fontSize: fontSize.lg,
+    fontWeight: '700',
+    color: colors.text.primary,
+  },
+  modalClose: {
+    fontSize: fontSize.xl,
+    color: colors.text.secondary,
+    fontWeight: '600',
+  },
+  assetInfo: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.background.primary,
+    borderRadius: borderRadius.md,
+  },
+  assetName: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.text.primary,
+  },
+  assetPrice: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    marginTop: 4,
+  },
+  assetChange: {
+    fontSize: fontSize.sm,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  selectContainer: {
+    marginBottom: spacing.md,
+  },
+  selectLabel: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    marginBottom: 4,
+  },
+  selectWrapper: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  selectOption: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.background.primary,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  selectOptionActive: {
+    backgroundColor: colors.primary.main,
+    borderColor: colors.primary.main,
+  },
+  selectOptionText: {
+    color: colors.text.primary,
+    fontSize: fontSize.sm,
+  },
+  selectOptionTextActive: {
+    color: '#fff',
+  },
+  inputContainer: {
+    marginBottom: spacing.md,
+  },
+  inputLabel: {
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+    marginBottom: 4,
+  },
+  input: {
+    backgroundColor: colors.background.primary,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: isSmall ? spacing.sm : spacing.md,
+    color: colors.text.primary,
+    fontSize: fontSize.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  totalContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  totalLabel: {
+    fontSize: fontSize.md,
+    color: colors.text.secondary,
+  },
+  totalValue: {
+    fontSize: fontSize.lg,
+    fontWeight: '700',
+    color: colors.primary.main,
+  },
+  buyButton: {
+    backgroundColor: colors.primary.main,
+    borderRadius: borderRadius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginTop: spacing.xs,
+  },
+  buyButtonDisabled: {
+    opacity: 0.6,
+  },
+  buyButtonText: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: '#fff',
+  },
+});

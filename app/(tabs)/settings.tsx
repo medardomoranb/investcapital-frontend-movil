@@ -1,199 +1,203 @@
-import { ScrollView, Text, View, Pressable, Switch } from "react-native";
-import { useState } from "react";
-import { ScreenContainer } from "@/components/screen-container";
-import { MaterialIcons } from "@expo/vector-icons";
-import { useColors } from "@/hooks/use-colors";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-
-/**
- * Settings Screen - App Configuration
- *
- * Allows users to customize app preferences and settings.
- */
+// app/(tabs)/settings.tsx
+import React, { useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  Switch,
+  Alert,
+  useWindowDimensions,
+  Image,
+} from 'react-native';
+import { colors } from '../../constants/colors';
+import { spacing, fontSize, borderRadius, responsiveFont, isSmall } from '../../constants/dimensions';
 
 export default function SettingsScreen() {
-  const colors = useColors();
-  const colorScheme = useColorScheme();
-  const [notifications, setNotifications] = useState(true);
-  const [darkMode, setDarkMode] = useState(colorScheme === "dark");
-  const [currency, setCurrency] = useState("USD");
+  const { width } = useWindowDimensions();
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
-  const currencies = ["USD", "EUR", "MXN", "ARS"];
+  const handleLogout = () => {
+    Alert.alert(
+      'Cerrar sesión',
+      '¿Estás seguro de que quieres cerrar sesión?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { 
+          text: 'Cerrar sesión', 
+          style: 'destructive', 
+          onPress: () => {
+            // Limpiar sesión y redirigir al login
+            Alert.alert('✅ Sesión cerrada', 'Has cerrado sesión correctamente');
+          }
+        },
+      ]
+    );
+  };
 
-  const SettingRow = ({
-    icon,
-    label,
-    value,
-    onPress,
-  }: {
-    icon: string;
-    label: string;
-    value?: string;
-    onPress?: () => void;
-  }) => (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
-    >
-      <View className="flex-row items-center justify-between py-4 px-4 border-b border-border">
-        <View className="flex-row items-center gap-3 flex-1">
-          <View className="bg-primary/20 rounded-lg p-2">
-            <MaterialIcons name={icon as any} size={20} color={colors.primary} />
-          </View>
-          <Text className="text-base font-medium text-foreground">{label}</Text>
-        </View>
-        {value && (
-          <Text className="text-sm text-muted font-medium">{value}</Text>
-        )}
-        {!value && (
-          <MaterialIcons name="chevron-right" size={20} color={colors.muted} />
-        )}
-      </View>
-    </Pressable>
-  );
+  const handle2FA = () => {
+    Alert.alert('🔐 2FA', 'Configuración de autenticación de dos pasos');
+  };
 
   return (
-    <ScreenContainer className="p-6">
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View className="mb-6">
-          <Text className="text-3xl font-bold text-foreground">
-            Configuración
-          </Text>
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false} contentContainerStyle={styles.contentContainer}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>⚙️ Configuración</Text>
+        <Text style={styles.headerSubtitle}>Personaliza tu experiencia</Text>
+      </View>
+
+      {/* Perfil */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>👤 Perfil</Text>
+        <TouchableOpacity style={styles.menuItem} onPress={() => {}}>
+          <Text style={styles.menuText}>Editar perfil</Text>
+          <Text style={styles.menuArrow}>›</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.menuItem} onPress={handle2FA}>
+          <Text style={styles.menuText}>🔐 Autenticación de dos pasos</Text>
+          <Text style={styles.menuArrow}>›</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Preferencias */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>🔔 Preferencias</Text>
+        <View style={styles.switchItem}>
+          <Text style={styles.menuText}>Notificaciones</Text>
+          <Switch
+            value={notificationsEnabled}
+            onValueChange={setNotificationsEnabled}
+            trackColor={{ false: colors.border, true: colors.primary.main }}
+          />
         </View>
-
-        {/* Appearance Section */}
-        <View className="mb-6">
-          <Text className="text-sm font-bold text-primary mb-3 uppercase">
-            Apariencia
-          </Text>
-          <View className="bg-surface rounded-2xl border border-border overflow-hidden">
-            <View className="flex-row items-center justify-between py-4 px-4 border-b border-border">
-              <View className="flex-row items-center gap-3 flex-1">
-                <View className="bg-primary/20 rounded-lg p-2">
-                  <MaterialIcons name="brightness-4" size={20} color={colors.primary} />
-                </View>
-                <Text className="text-base font-medium text-foreground">
-                  Modo Oscuro
-                </Text>
-              </View>
-              <Switch
-                value={darkMode}
-                onValueChange={setDarkMode}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={darkMode ? colors.primary : colors.muted}
-              />
-            </View>
-
-            <View className="flex-row items-center justify-between py-4 px-4">
-              <View className="flex-row items-center gap-3 flex-1">
-                <View className="bg-primary/20 rounded-lg p-2">
-                  <MaterialIcons name="currency-exchange" size={20} color={colors.primary} />
-                </View>
-                <Text className="text-base font-medium text-foreground">
-                  Moneda
-                </Text>
-              </View>
-              <Pressable
-                style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}
-              >
-                <View className="flex-row items-center gap-2">
-                  <Text className="text-sm text-primary font-bold">
-                    {currency}
-                  </Text>
-                  <MaterialIcons name="chevron-right" size={20} color={colors.primary} />
-                </View>
-              </Pressable>
-            </View>
-          </View>
+        <View style={styles.switchItem}>
+          <Text style={styles.menuText}>Biometría (Huella / Face ID)</Text>
+          <Switch
+            value={biometricEnabled}
+            onValueChange={setBiometricEnabled}
+            trackColor={{ false: colors.border, true: colors.primary.main }}
+          />
         </View>
+      </View>
 
-        {/* Notifications Section */}
-        <View className="mb-6">
-          <Text className="text-sm font-bold text-primary mb-3 uppercase">
-            Notificaciones
-          </Text>
-          <View className="bg-surface rounded-2xl border border-border overflow-hidden">
-            <View className="flex-row items-center justify-between py-4 px-4 border-b border-border">
-              <View className="flex-row items-center gap-3 flex-1">
-                <View className="bg-primary/20 rounded-lg p-2">
-                  <MaterialIcons name="notifications" size={20} color={colors.primary} />
-                </View>
-                <Text className="text-base font-medium text-foreground">
-                  Notificaciones Push
-                </Text>
-              </View>
-              <Switch
-                value={notifications}
-                onValueChange={setNotifications}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={notifications ? colors.primary : colors.muted}
-              />
-            </View>
+      {/* Seguridad */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>🔒 Seguridad</Text>
+        <TouchableOpacity style={styles.menuItem}>
+          <Text style={styles.menuText}>Cambiar contraseña</Text>
+          <Text style={styles.menuArrow}>›</Text>
+        </TouchableOpacity>
+      </View>
 
-            <SettingRow
-              icon="alert-circle"
-              label="Alertas de Precio"
-              value="Activadas"
-            />
-            <SettingRow
-              icon="trending-up"
-              label="Reportes Diarios"
-              value="Activados"
-            />
-          </View>
+      {/* Acerca de */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>ℹ️ Acerca de</Text>
+        <View style={styles.menuItem}>
+          <Text style={styles.menuText}>Versión</Text>
+          <Text style={styles.versionText}>1.0.0</Text>
         </View>
+        <TouchableOpacity style={styles.menuItem}>
+          <Text style={styles.menuText}>Términos y condiciones</Text>
+          <Text style={styles.menuArrow}>›</Text>
+        </TouchableOpacity>
+      </View>
 
-        {/* Account Section */}
-        <View className="mb-6">
-          <Text className="text-sm font-bold text-primary mb-3 uppercase">
-            Cuenta
-          </Text>
-          <View className="bg-surface rounded-2xl border border-border overflow-hidden">
-            <SettingRow icon="person" label="Perfil" />
-            <SettingRow icon="security" label="Seguridad" />
-            <SettingRow icon="privacy-tip" label="Privacidad" />
-          </View>
-        </View>
+      {/* ✅ Cerrar sesión con icono */}
+      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+        <Text style={styles.logoutText}>🚪 Cerrar sesión</Text>
+      </TouchableOpacity>
 
-        {/* About Section */}
-        <View className="mb-6">
-          <Text className="text-sm font-bold text-primary mb-3 uppercase">
-            Acerca de
-          </Text>
-          <View className="bg-surface rounded-2xl border border-border overflow-hidden p-4">
-            <View className="mb-4">
-              <Text className="text-sm text-muted mb-1">Versión</Text>
-              <Text className="text-base font-semibold text-foreground">
-                1.0.0
-              </Text>
-            </View>
-            <View className="mb-4">
-              <Text className="text-sm text-muted mb-1">Desarrollado por</Text>
-              <Text className="text-base font-semibold text-foreground">
-                Inversiones App
-              </Text>
-            </View>
-            <View>
-              <Text className="text-xs text-muted leading-relaxed">
-                Una aplicación moderna para gestionar tus inversiones de forma
-                simple y profesional.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Logout Button */}
-        <Pressable
-          style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1 }]}
-        >
-          <View className="bg-error/10 rounded-2xl py-4 px-4 border border-error/30 mb-8">
-            <Text className="text-center text-error font-bold text-base">
-              Cerrar Sesión
-            </Text>
-          </View>
-        </Pressable>
-      </ScrollView>
-    </ScreenContainer>
+      <View style={{ height: spacing.xl }} />
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background.primary,
+  },
+  contentContainer: {
+    paddingBottom: spacing.xl,
+  },
+  header: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.sm,
+  },
+  headerTitle: {
+    fontSize: responsiveFont(22, 26, 32),
+    fontWeight: '700',
+    color: colors.text.primary,
+  },
+  headerSubtitle: {
+    fontSize: fontSize.md,
+    color: colors.text.secondary,
+    marginTop: 4,
+  },
+  section: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.lg,
+  },
+  sectionTitle: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.text.secondary,
+    marginBottom: spacing.xs,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.background.secondary,
+    borderRadius: borderRadius.md,
+    marginBottom: 2,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  menuText: {
+    fontSize: fontSize.md,
+    color: colors.text.primary,
+  },
+  menuArrow: {
+    fontSize: fontSize.lg,
+    color: colors.text.secondary,
+  },
+  switchItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.background.secondary,
+    borderRadius: borderRadius.md,
+    marginBottom: 2,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  versionText: {
+    fontSize: fontSize.md,
+    color: colors.text.secondary,
+  },
+  logoutButton: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.xl,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.danger + '20',
+    borderRadius: borderRadius.md,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.danger + '40',
+  },
+  logoutText: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.danger,
+  },
+});

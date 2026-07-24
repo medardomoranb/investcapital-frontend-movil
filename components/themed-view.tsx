@@ -1,15 +1,24 @@
-import { View, type ViewProps } from "react-native";
+// components/themed-view.tsx
+import React from 'react';
+import { View, ViewProps } from 'react-native';
+import { useColors } from '@/hooks/use-colors';
 
-import { cn } from "@/lib/utils";
-
-export interface ThemedViewProps extends ViewProps {
-  className?: string;
+interface ThemedViewProps extends ViewProps {
+  variant?: 'primary' | 'secondary' | 'card';
 }
 
-/**
- * A View component with automatic theme-aware background.
- * Uses NativeWind for styling - pass className for additional styles.
- */
-export function ThemedView({ className, ...otherProps }: ThemedViewProps) {
-  return <View className={cn("bg-background", className)} {...otherProps} />;
-}
+export const ThemedView = ({ variant = 'primary', style, ...props }: ThemedViewProps) => {
+  const colors = useColors();
+  
+  const getBackgroundColor = () => {
+    switch (variant) {
+      case 'secondary': return colors.background;
+      case 'card': return colors.card;
+      default: return colors.background;
+    }
+  };
+
+  return (
+    <View style={[{ backgroundColor: getBackgroundColor() }, style]} {...props} />
+  );
+};

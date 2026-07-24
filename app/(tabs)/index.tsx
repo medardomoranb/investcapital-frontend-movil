@@ -1,185 +1,324 @@
-import { ScrollView, Text, View, TouchableOpacity, Pressable } from "react-native";
-import { useState } from "react";
-import { ScreenContainer } from "@/components/screen-container";
-import { MaterialIcons } from "@expo/vector-icons";
-import { useColors } from "@/hooks/use-colors";
+// app/(tabs)/index.tsx
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  StyleSheet,
+  RefreshControl,
+  ActivityIndicator,
+  useWindowDimensions,
+  TouchableOpacity,
+  Alert,  // ✅ Agregar Alert
+} from 'react-native';
+import { LineChart } from 'react-native-chart-kit';
+import { colors } from '../../constants/colors';
+import { spacing, fontSize, borderRadius, screenWidth, isSmall, responsiveFont } from '../../constants/dimensions';
+import { StatCard } from '../../components/StatCard';
+import { PortfolioCard } from '../../components/PortfolioCard';
+import { AssetCard } from '../../components/AssetCard';
+import { portafoliosAPI, activosAPI, adminAPI } from '../../server/api';
+import { formatearMoneda } from '../../shared/utils';
 
-/**
- * Investment Dashboard - Home Screen
- *
- * Displays the user's investment portfolio overview with:
- * - Total invested amount
- * - Number of active investments
- * - Overall portfolio performance
- * - Recent activity summary
- */
-export default function HomeScreen() {
-  const colors = useColors();
+export default function DashboardScreen() {
+  const { width } = useWindowDimensions();
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [portafolios, setPortafolios] = useState([]);
+  const [activos, setActivos] = useState([]);
+  const [resumen, setResumen] = useState({
+    totalInvertido: 0,
+    valorActual: 0,
+    ganancia: 0,
+    gananciaPorcentaje: 0,
+  });
 
-  // Mock data - replace with real data from state/API
-  const portfolioData = {
-    totalInvested: 45250.50,
-    investmentCount: 12,
-    performancePercent: 8.5,
-    performanceAmount: 3621.75,
-    recentInvestments: [
-      { id: 1, name: "Apple Inc.", symbol: "AAPL", value: 5200, change: 2.5 },
-      { id: 2, name: "Tesla Inc.", symbol: "TSLA", value: 8900, change: -1.2 },
-      { id: 3, name: "Microsoft Corp.", symbol: "MSFT", value: 6500, change: 4.1 },
-    ],
+  const cargarDatos = async () => {
+    try {
+      const [portafoliosData, activosData] = await Promise.all([
+        portafoliosAPI.listar(1),
+        activosAPI.listar(),
+      ]);
+
+      setPortafolios(portafoliosData);
+      setActivos(activosData);
+
+      let totalInvertido = 0;
+      let valorActual = 0;
+      portafoliosData.forEach((p: any) => {
+        totalInvertido += p.valor_total_invertido || 0;
+        valorActual += p.valor_actual_total || 0;
+      });
+
+      const ganancia = valorActual - totalInvertido;
+      setResumen({
+        totalInvertido,
+        valorActual,
+        ganancia,
+        gananciaPorcentaje: totalInvertido > 0 ? (ganancia / totalInvertido) * 100 : 0,
+      });
+    } catch (error) {
+      console.error('Error:', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+      setUpdating(false);
+    }
   };
 
-  const handleRefresh = () => {
+  const actualizarPrecios = async () => {
+    try {
+      setUpdating(true);
+      const response = await fetch('https://opossum-confetti-pointed.ngrok-free.dev/api/activos/actualizar-precios/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true',
+        },
+      });
+      const data = await response.json();
+      if (data.success) {
+        await cargarDatos();
+        Alert.alert('✅ Éxito', `Precios actualizados: ${data.activos_actualizados} activos`);
+      }
+    } catch (error) {
+      console.error('Error actualizando precios:', error);
+      Alert.alert('❌ Error', 'No se pudieron actualizar los precios');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const onRefresh = () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 1000);
+    cargarDatos();
+  };
+
+  useEffect(() => {
+    cargarDatos();
+  }, []);
+
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={colors.primary.main} />
+        <Text style={styles.loadingText}>Cargando inversiones...</Text>
+      </View>
+    );
+  }
+
+  const chartConfig = {
+    backgroundColor: colors.background.secondary,
+    backgroundGradientFrom: colors.background.secondary,
+    backgroundGradientTo: colors.background.secondary,
+    decimalPlaces: 0,
+    color: (opacity = 1) => `rgba(37, 99, 235, ${opacity})`,
+    labelColor: (opacity = 1) => `rgba(148, 163, 184, ${opacity})`,
+    style: { borderRadius: 16 },
+    propsForDots: { r: '4', strokeWidth: '2', stroke: colors.primary.main },
+  };
+
+  const chartData = {
+    labels: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun'],
+    datasets: [{ data: [10000, 10500, 10200, 10800, 11500, resumen.valorActual || 10000] }],
   };
 
   return (
-    <ScreenContainer className="p-6">
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1 }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View className="flex-1 gap-6">
-          {/* Header with Title and Refresh */}
-          <View className="flex-row justify-between items-center">
-            <Text className="text-3xl font-bold text-foreground">Portafolio</Text>
-            <Pressable
-              onPress={handleRefresh}
-              style={({ pressed }) => [
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <MaterialIcons name="refresh" size={24} color={colors.primary} />
-            </Pressable>
-          </View>
-
-          {/* Total Invested Card - Main Focus */}
-          <View className="bg-surface rounded-3xl p-8 border border-border">
-            <Text className="text-sm text-muted font-medium mb-2">
-              INVERSIÓN TOTAL
-            </Text>
-            <Text className="text-5xl font-bold text-foreground mb-4">
-              ${portfolioData.totalInvested.toLocaleString("es-ES", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </Text>
-            <View className="flex-row items-center gap-2">
-              <MaterialIcons
-                name={portfolioData.performancePercent >= 0 ? "trending-up" : "trending-down"}
-                size={20}
-                color={portfolioData.performancePercent >= 0 ? colors.success : colors.error}
-              />
-              <Text
-                className={`text-lg font-semibold ${
-                  portfolioData.performancePercent >= 0
-                    ? "text-success"
-                    : "text-error"
-                }`}
-              >
-                {portfolioData.performancePercent >= 0 ? "+" : ""}
-                {portfolioData.performancePercent}%
-              </Text>
-              <Text className="text-sm text-muted">
-                (${portfolioData.performanceAmount.toFixed(2)})
-              </Text>
-            </View>
-          </View>
-
-          {/* Quick Stats - Two Column Grid */}
-          <View className="flex-row gap-4">
-            {/* Investment Count Card */}
-            <View className="flex-1 bg-surface rounded-2xl p-6 border border-border">
-              <View className="flex-row items-center gap-3 mb-3">
-                <View className="bg-primary/20 rounded-lg p-2">
-                  <MaterialIcons name="account-balance" size={20} color={colors.primary} />
-                </View>
-                <Text className="text-xs text-muted font-medium">INVERSIONES</Text>
-              </View>
-              <Text className="text-3xl font-bold text-foreground">
-                {portfolioData.investmentCount}
-              </Text>
-              <Text className="text-xs text-muted mt-2">activas</Text>
-            </View>
-
-            {/* Performance Card */}
-            <View className="flex-1 bg-surface rounded-2xl p-6 border border-border">
-              <View className="flex-row items-center gap-3 mb-3">
-                <View className="bg-success/20 rounded-lg p-2">
-                  <MaterialIcons name="show-chart" size={20} color={colors.success} />
-                </View>
-                <Text className="text-xs text-muted font-medium">RENDIMIENTO</Text>
-              </View>
-              <Text className="text-3xl font-bold text-success">
-                +{portfolioData.performancePercent}%
-              </Text>
-              <Text className="text-xs text-muted mt-2">este mes</Text>
-            </View>
-          </View>
-
-          {/* Recent Investments Section */}
+    <ScrollView
+      style={styles.container}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary.main]} />}
+      contentContainerStyle={styles.contentContainer}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
           <View>
-            <View className="flex-row justify-between items-center mb-4">
-              <Text className="text-lg font-bold text-foreground">
-                Inversiones Recientes
-              </Text>
-              <TouchableOpacity>
-                <Text className="text-sm text-primary font-semibold">Ver todo</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Investment List Items */}
-            <View className="gap-3">
-              {portfolioData.recentInvestments.map((investment) => (
-                <Pressable
-                  key={investment.id}
-                  style={({ pressed }) => [
-                    { opacity: pressed ? 0.7 : 1 },
-                  ]}
-                >
-                  <View className="bg-surface rounded-2xl p-4 border border-border flex-row justify-between items-center">
-                    <View className="flex-1">
-                      <Text className="text-base font-semibold text-foreground">
-                        {investment.name}
-                      </Text>
-                      <Text className="text-xs text-muted mt-1">
-                        {investment.symbol}
-                      </Text>
-                    </View>
-                    <View className="items-end">
-                      <Text className="text-base font-bold text-foreground">
-                        ${investment.value.toLocaleString("es-ES")}
-                      </Text>
-                      <Text
-                        className={`text-sm font-semibold mt-1 ${
-                          investment.change >= 0
-                            ? "text-success"
-                            : "text-error"
-                        }`}
-                      >
-                        {investment.change >= 0 ? "+" : ""}
-                        {investment.change}%
-                      </Text>
-                    </View>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+            <Text style={styles.headerTitle}>Bienvenido de vuelta 👋</Text>
+            <Text style={styles.headerSubtitle}>Así están tus inversiones hoy</Text>
           </View>
-
-          {/* Action Button */}
-          <TouchableOpacity className="bg-primary rounded-2xl py-4 mt-4 active:opacity-80">
-            <Text className="text-center text-background font-bold text-lg">
-              Agregar Inversión
+          <TouchableOpacity
+            style={[styles.updateButton, updating && styles.updateButtonDisabled]}
+            onPress={actualizarPrecios}
+            disabled={updating}
+          >
+            <Text style={styles.updateButtonText}>
+              {updating ? '⏳' : '🔄'}
             </Text>
           </TouchableOpacity>
-
-          {/* Bottom Spacing */}
-          <View className="h-8" />
         </View>
-      </ScrollView>
-    </ScreenContainer>
+      </View>
+
+      <View style={styles.statsGrid}>
+        <StatCard
+          label="Total Invertido"
+          value={formatearMoneda(resumen.totalInvertido)}
+          variant="primary"
+        />
+        <StatCard
+          label="Valor Actual"
+          value={formatearMoneda(resumen.valorActual)}
+          variant="success"
+        />
+        <StatCard
+          label="Ganancia/Pérdida"
+          value={formatearMoneda(resumen.ganancia)}
+          change={resumen.gananciaPorcentaje}
+          variant={resumen.ganancia >= 0 ? 'success' : 'danger'}
+        />
+      </View>
+
+      {resumen.totalInvertido > 0 && (
+        <View style={styles.chartContainer}>
+          <Text style={styles.chartTitle}>📈 Evolución del Portafolio</Text>
+          <LineChart
+            data={chartData}
+            width={width - spacing.lg * 2}
+            height={isSmall ? 160 : 200}
+            chartConfig={chartConfig}
+            bezier
+            style={styles.chart}
+            formatYLabel={(value) => formatearMoneda(parseFloat(value))}
+          />
+        </View>
+      )}
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>💼 Mis Portafolios</Text>
+        {portafolios.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>No tienes portafolios aún</Text>
+          </View>
+        ) : (
+          portafolios.map((p: any) => (
+            <PortfolioCard
+              key={p.id}
+              name={p.nombre}
+              value={p.valor_actual_total || 0}
+              change={p.rendimiento_porcentual || 0}
+            />
+          ))
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>📊 Activos Destacados</Text>
+        {activos.slice(0, 5).map((a: any) => (
+          <AssetCard
+            key={a.id}
+            symbol={a.codigo}
+            name={a.nombre}
+            price={a.precio_actual}
+            change={a.variacion_diaria || 0}
+          />
+        ))}
+      </View>
+
+      <View style={{ height: spacing.xl }} />
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background.primary,
+  },
+  contentContainer: {
+    paddingBottom: spacing.xl,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.background.primary,
+    padding: spacing.lg,
+  },
+  loadingText: {
+    marginTop: spacing.sm,
+    color: colors.text.secondary,
+    fontSize: fontSize.md,
+  },
+  header: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.sm,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    fontSize: responsiveFont(22, 26, 32),
+    fontWeight: '700',
+    color: colors.text.primary,
+  },
+  headerSubtitle: {
+    fontSize: fontSize.md,
+    color: colors.text.secondary,
+    marginTop: 4,
+  },
+  updateButton: {
+    backgroundColor: colors.primary.main,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateButtonDisabled: {
+    opacity: 0.6,
+  },
+  updateButtonText: {
+    fontSize: 20,
+    color: '#fff',
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: spacing.sm,
+    gap: spacing.xs,
+  },
+  chartContainer: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    backgroundColor: colors.background.secondary,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chartTitle: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.text.primary,
+    marginBottom: spacing.sm,
+  },
+  chart: {
+    borderRadius: borderRadius.md,
+  },
+  section: {
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.lg,
+  },
+  sectionTitle: {
+    fontSize: fontSize.lg,
+    fontWeight: '600',
+    color: colors.text.primary,
+    marginBottom: spacing.sm,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    padding: spacing.lg,
+    backgroundColor: colors.background.secondary,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyText: {
+    color: colors.text.secondary,
+    fontSize: fontSize.md,
+  },
+});
